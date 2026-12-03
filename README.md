@@ -52,11 +52,12 @@ Os dados pertencem à origem e ao perfil do navegador. Ao trocar de computador, 
 - Partes predefinidas: **Música inteira**, Introdução, Verso, Pré-refrão, Refrão, Interlúdio, Solo, Ponte e Final.
 - **Letra** contém várias linhas e acordes por sílaba. Clique na prévia da linha para inserir um acorde; arraste ou ajuste sua posição para reposicionar.
 - Para colar uma cifra pronta, cole o texto na caixa de letra e clique em **Converter cifra**, junto às ações do bloco. Reconhece linhas de acordes acima da letra e acordes junto às palavras, como `[Am]Minha [G]canção`. A conversão preserva as colunas, os acordes manuais e também funciona em Arranjo com letra; Ctrl+Z desfaz tudo em uma operação.
-- **Arranjo** usa o braço interativo. Selecione uma ou mais posições em cordas diferentes e confirme com **Adicionar** ou **Enter** com o foco no braço. Uma casa por corda; clicar de novo desmarca. Todas as notas entram juntas, permitindo duetos.
+- **Arranjo** usa o braço interativo. Selecione as posições iniciais em cordas diferentes e confirme com **Adicionar** ou **Enter** com o foco no braço. Todas as notas entram juntas, permitindo duetos.
 - **Novo evento** insere depois do evento aberto; **No evento selecionado** acrescenta notas às cordas escolhidas. Havendo eventos, um permanece aberto. Excluir seleciona o anterior; excluir o primeiro seleciona o novo primeiro.
 - **Arranjo com letra** reúne os dois editores no mesmo bloco. Na saída, a tablatura aparece antes da letra e dos acordes, sob um único título de parte.
 - Cada arranjo tem instrumento/afinação próprios: violão de seis cordas ou viola de dez cordas em cinco ordens duplas. Há presets Cebolão E/D#/D, Rio Acima e Rio Abaixo, além de afinação personalizada. Técnicas, pausas, espaçamento e frases são editáveis.
-- Para técnicas, selecione as posições iniciais, clique em uma tag acima do braço e escolha o destino em cada corda. Cada nota pode ter seu próprio destino e técnica; Slide calcula `/` ou `\`, e Hammer-on / Pull-off calcula `h` ou `p`. Os destinos têm contorno tracejado e o resumo mostra o resultado pendente. Somente **Adicionar** ou Enter confirma o evento.
+- Para técnicas, selecione as posições iniciais, clique em uma tag acima do braço e escolha os próximos destinos em cada corda. Cada clique acrescenta uma ligação: 7 → 8 → 7 com Hammer-on / Pull-off gera `7h8p7`. Slide calcula `/` ou `\`, e Hammer-on / Pull-off calcula `h` ou `p` a partir da última casa. Cada corda mantém sua própria sequência, e o botão de desfazer a última ligação permite corrigir o rascunho. Os destinos têm contorno tracejado e o resumo mostra o resultado pendente. Somente **Adicionar** ou Enter confirma o evento.
+- A largura padrão é **42 caracteres**, tanto para letra com acordes quanto para tablatura, na prévia e na exportação. A quebra mantém os acordes alinhados à letra. Projetos que usavam o padrão antigo de 80 passam para 42; outras larguras personalizadas são preservadas. Ajuste em Configurações quando necessário.
 - A prévia completa fica sempre visível e usa Roboto Mono, com acordes em negrito laranja. Clicar em um trecho seleciona seu bloco. Exporte TXT, copie o resultado ou baixe JSON individual pelo botão Exportar.
 - O salvamento automático ocorre após 700 ms sem alterações. Atalhos: Ctrl/⌘+S salva, Ctrl/⌘+Z desfaz, Ctrl/⌘+Shift+Z ou Ctrl+Y refaz. Até 100 operações de histórico na sessão.
 - O braço mostra as casas 0 a 19, com rolagem horizontal quando necessário. O seletor de faixa também permite acessar as casas 19 a 36.
@@ -84,7 +85,7 @@ npm test
 npm run build:pages
 ```
 
-São 67 testes Vitest. Cobrem conversão de cifras coladas, renderização, agrupamento de títulos consecutivos, duetos com destinos independentes, direção automática das técnicas, exclusão/seleção de eventos, blocos combinados, importação/exportação de várias músicas, chaves duplas, transações, migração e persistência no IndexedDB. `fake-indexeddb` é usado apenas nos testes.
+São 73 testes Vitest. Cobrem conversão de cifras coladas, sequências como `7h8p7`, largura de 42 caracteres, renderização, agrupamento de títulos consecutivos, duetos com destinos independentes, direção automática das técnicas, exclusão/seleção de eventos, blocos combinados, importação/exportação de várias músicas, chaves duplas, transações, migração e persistência no IndexedDB. `fake-indexeddb` é usado apenas nos testes.
 
 - `src/domain`: modelo musical estruturado e validado com Zod, artistas, partes e formato dos backups.
 - `src/persistence`: IndexedDB, índices únicos, importação transacional e migração.

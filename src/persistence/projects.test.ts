@@ -4,6 +4,7 @@ import {
   newSong,
   newLyric,
   newArrangementLyrics,
+  newTab,
   uid,
   type Song,
 } from "../domain/model";
@@ -50,6 +51,23 @@ it("salva no navegador, reabre, edita e exclui sem servidor", async () => {
   await deleteProject(song.id);
   expect(await listProjects()).toHaveLength(0);
   expect(await listArtists()).toHaveLength(1);
+});
+
+it("preserva sequências de técnicas ao salvar, reabrir e exportar/importar", async () => {
+  const song = newSong(), tab = newTab();
+  tab.events = [{ id: uid(), gap: 2, breakBefore: false, notes: [{
+    id: uid(), course: 0, fret: 7, technique: "hammer", target: 8,
+    continuation: [{ technique: "pull", target: 7 }],
+  }] }];
+  song.sections[0].blocks = [tab];
+  await saveProject(song);
+  await closeDatabase();
+  const stored = (await listProjects())[0];
+  expect(stored.sections[0].blocks).toEqual(song.sections[0].blocks);
+  const exported = await exportLibrary([stored.id]);
+  await deleteProject(stored.id);
+  await importLibrary(exported);
+  expect((await listProjects())[0].sections[0].blocks).toEqual(song.sections[0].blocks);
 });
 it("usa artista + música como chave dupla e permite a mesma música de artistas diferentes", async () => {
   const a = await createArtist("Artista A"),
@@ -212,4 +230,27 @@ it("migra IndexedDB antigo preservando os projetos e distinguindo slugs duplicad
   expect(songs).toHaveLength(2);
   expect(new Set(songs.map((song) => libraryKey(song))).size).toBe(2);
   expect(songs.some((s) => s.id === old.id)).toBe(true);
+});
+
+it("atualiza a largura padrão antiga para 42 sem alterar larguras personalizadas ou datas", async () => {
+  const old = await saveProject({ ...newSong(), title: "Padrão antigo", lineWidth: 80 });
+  const custom = await saveProject({ ...newSong(), title: "Personalizada", lineWidth: 60 });
+  await closeDatabase();
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(databaseName);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction("settings", "readwrite");
+    tx.objectStore("settings").delete("normalized-v4");
+    tx.objectStore("settings").put({ key: "normalized-v3", value: true });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+  const songs = await listProjects();
+  expect(songs.find(s => s.id === old.id)?.lineWidth).toBe(42);
+  expect(songs.find(s => s.id === old.id)?.modified_at).toBe(old.modified_at);
+  expect(songs.find(s => s.id === custom.id)?.lineWidth).toBe(60);
 });

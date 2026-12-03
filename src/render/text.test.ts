@@ -15,10 +15,21 @@ import {
   renderTab,
   renderNote,
   renderSong,
+  lyricLayoutRows,
 } from "./text";
 import { editLyric, caretOffset } from "../domain/lyrics";
 
 describe("letras e alinhamento", () => {
+  it("quebra letra e cifras em 42 colunas sem dividir acordes nem perder as âncoras", () => {
+    const line = newLyric("a".repeat(90));
+    line.chords = [{ id: uid(), name: "F#m7(b5)", offset: 39 }, { id: uid(), name: "G/B", offset: 70 }];
+    const rows = lyricLayoutRows(line);
+    expect(renderLyric(line).split("\n").every(row => Array.from(row).length <= 42)).toBe(true);
+    expect(rows.map(row => row.lyric).join("")).toBe(layoutLyric(line).lyric);
+    expect(rows.flatMap(row => row.placed.map(chord => chord.name))).toEqual(["F#m7(b5)", "G/B"]);
+    expect(rows[1].placed[0].column).toBe(0);
+    expect(newSong().lineWidth).toBe(42);
+  });
   it("alinha acordes com índices de caracteres acentuados", () => {
     const l = newLyric("Coração sertanejo");
     l.chords = [
@@ -75,6 +86,15 @@ describe("letras e alinhamento", () => {
   });
 });
 describe("tablatura", () => {
+  it("usa 42 colunas por padrão incluindo os rótulos e preserva sequências longas", () => {
+    const tab = newTab();
+    const note: Note = { id: uid(), course: 0, fret: 7, technique: "hammer", target: 8,
+      continuation: Array.from({ length: 25 }, (_, i) => ({ technique: i % 2 ? "hammer" as const : "pull" as const, target: i % 2 ? 8 : 7 })) };
+    tab.events = [{ id: uid(), gap: 2, breakBefore: false, notes: [note] }];
+    const text = renderTab(tab, presets.violaDSharp);
+    expect(text.split("\n").every(row => row.length <= 42)).toBe(true);
+    expect(text.split("\n\n").map(group => group.split("\n")[0].split("|")[1].replace(/-/g, "")).join("")).toBe(renderNote(note));
+  });
   it("preserva alinhamento de notas simultâneas, casas longas e técnicas", () => {
     const t = newTab();
     t.events = [

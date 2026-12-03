@@ -14,6 +14,8 @@ import {
   selectedEvent,
   selectFret,
   type DraftPosition,
+  withTransitions,
+  noteTransitions,
 } from "./arrangement";
 import { renderNote } from "../render/text";
 import { useEditor } from "../store/editor";
@@ -137,7 +139,7 @@ it("prepara slides duetados com destinos e direções independentes sem gravar a
   expect(undone.kind === "tab" && undone.events).toEqual([]);
 });
 
-it("calcula hammer-on ou pull-off por corda e permite corrigir o destino", () => {
+it("calcula hammer-on ou pull-off por corda e encadeia novos destinos", () => {
   let draft: DraftPosition[] = [];
   draft = selectFret(draft, { course: 0, fret: 5 }, "legato");
   expect(draft[0]).toEqual({ course: 0, fret: 5, technique: "none" });
@@ -147,12 +149,14 @@ it("calcula hammer-on ou pull-off por corda e permite corrigir o destino", () =>
   const song = newSong();
   expect(notesFromPositions(draft).map(n => renderNote(n, song.symbols))).toEqual(["5h8", "7p3"]);
   draft = selectFret(draft, { course: 0, fret: 2 }, "legato");
-  expect(draft[0]).toEqual({ course: 0, fret: 5, technique: "pull", target: 2 });
+  expect(renderNote(notesFromPositions(draft)[0])).toBe("5h8p2");
   expect(draft[1].target).toBe(3);
   draft = selectFret(draft, { course: 0, fret: 2 }, "legato");
-  expect(draft[0]).toEqual({ course: 0, fret: 5, technique: "none" });
+  expect(renderNote(notesFromPositions(draft)[0])).toBe("5h8p2");
+  draft[0] = withTransitions(draft[0], noteTransitions(draft[0]).slice(0, -1));
+  expect(renderNote(notesFromPositions(draft)[0])).toBe("5h8");
   draft = selectFret(draft, { course: 1, fret: 7 }, "slide");
-  expect(draft[1]).toEqual({ course: 1, fret: 7, technique: "none" });
+  expect(renderNote(notesFromPositions(draft)[1])).toBe("7p3/7");
 });
 
 it("mantém técnicas diferentes no mesmo evento e substitui a posição sem carregar um destino antigo", () => {
@@ -164,4 +168,28 @@ it("mantém técnicas diferentes no mesmo evento e substitui a posição sem car
   expect(draft[0]).toEqual({ course: 0, fret: 9, technique: "vibrato" });
   draft = selectFret(draft, { course: 0, fret: 9 }, "vibrato");
   expect(draft).toHaveLength(1);
+});
+
+it("encadeia 7h8p7 e mantém sequências independentes nas cordas do dueto", () => {
+  let draft = selectFret([], { course: 0, fret: 7 }, "none");
+  draft = selectFret(draft, { course: 1, fret: 9 }, "none");
+  draft = selectFret(draft, { course: 0, fret: 8 }, "legato");
+  draft = selectFret(draft, { course: 1, fret: 12 }, "legato");
+  draft = selectFret(draft, { course: 0, fret: 7 }, "legato");
+  draft = selectFret(draft, { course: 1, fret: 10 }, "slide");
+  expect(notesFromPositions(draft).map(n => renderNote(n))).toEqual(["7h8p7", "9h12\\10"]);
+  const song = newSong(), tab = newTab();
+  song.sections[0].blocks = [tab];
+  tab.events = [{ id: uid(), gap: 2, breakBefore: false, notes: notesFromPositions(draft) }];
+  expect(songSchema.safeParse(song).success).toBe(true);
+  draft[0] = withTransitions(draft[0], noteTransitions(draft[0]).slice(0, -1));
+  expect(notesFromPositions(draft).map(n => renderNote(n))).toEqual(["7h8", "9h12\\10"]);
+});
+
+it("recalcula as direções da sequência ao editar a nota inicial", () => {
+  const draft = withTransitions({ course: 0, fret: 10 }, [
+    { technique: "hammer", target: 8 },
+    { technique: "pull", target: 9 },
+  ]);
+  expect(renderNote(notesFromPositions([draft])[0])).toBe("10p8h9");
 });

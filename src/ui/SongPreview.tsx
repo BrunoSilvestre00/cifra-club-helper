@@ -2,13 +2,11 @@
 import { Copy, Minus, Plus, FileText } from "lucide-react";
 import type { Song, Lyric, Block } from "../domain/model";
 import { blockPart } from "../domain/blocks";
-import { splitLyric } from "../domain/lyrics";
-import { layoutLyric, renderTab, songSegments } from "../render/text";
-function LyricPreview({ line }: { line: Lyric }) {
+import { lyricLayoutRows, renderTab, songSegments } from "../render/text";
+function LyricPreview({ line, width }: { line: Lyric; width: number }) {
   return (
     <>
-      {splitLyric(line).map((row, i) => {
-        const rendered = layoutLyric(row);
+      {lyricLayoutRows(line, width).map((rendered, i) => {
         return (
           <span className="cifra-lyric-row" key={i}>
             {rendered.chordText && (
@@ -40,13 +38,13 @@ function LyricPreview({ line }: { line: Lyric }) {
   );
 }
 function BlockPreview({ block, song }: { block: Block; song: Song }) {
-  if (block.kind === "lyrics") return <LyricPreview line={block} />;
+  if (block.kind === "lyrics") return <LyricPreview line={block} width={song.lineWidth} />;
   if (block.kind === "arrangementLyrics")
     return (
       <>
         <BlockPreview block={block.tab} song={song} />
         {"\n"}
-        <LyricPreview line={block.lyrics} />
+        <LyricPreview line={block.lyrics} width={song.lineWidth} />
       </>
     );
   return (

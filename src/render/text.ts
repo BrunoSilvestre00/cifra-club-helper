@@ -6,6 +6,7 @@ import {
   type Tab,
   type Block,
   defaultSymbols,
+  defaultLineWidth,
 } from "../domain/model";
 import { chars, splitLyric } from "../domain/lyrics";
 export function layoutLyric(line: Lyric) {
@@ -36,11 +37,31 @@ export function layoutLyric(line: Lyric) {
     chordText += " ".repeat(c.column - chars(chordText).length) + c.name;
   return { lyric, chordText, placed, positions, expanded: lyric !== line.text };
 }
-export function renderLyric(line: Lyric): string {
-  if (line.text.includes("\n"))
-    return splitLyric(line).map(renderLyric).join("\n");
-  const r = layoutLyric(line);
-  return r.chordText ? `${r.chordText}\n${r.lyric}` : r.lyric;
+export function lyricLayoutRows(line: Lyric, width = defaultLineWidth) {
+  return splitLyric(line).flatMap((part) => {
+    const layout = layoutLyric(part);
+    const lyric = chars(layout.lyric), chords = chars(layout.chordText);
+    const length = Math.max(lyric.length, chords.length);
+    const rows: ReturnType<typeof layoutLyric>[] = [];
+    let start = 0;
+    do {
+      let end = Math.min(length, start + width);
+      if (end < length) {
+        const space = lyric.slice(start, end).lastIndexOf(" ");
+        if (space > width / 2) end = start + space + 1;
+        const crossing = layout.placed.find(c => c.column < end && c.column + chars(c.name).length > end);
+        if (crossing) end = crossing.column;
+      }
+      const placed = layout.placed.filter(c => c.column >= start && c.column < end)
+        .map(c => ({ ...c, column: c.column - start }));
+      rows.push({ ...layout, lyric: lyric.slice(start, end).join(""), chordText: chords.slice(start, end).join("").trimEnd(), placed });
+      start = end;
+    } while (start < length);
+    return rows;
+  });
+}
+export function renderLyric(line: Lyric, width = defaultLineWidth): string {
+  return lyricLayoutRows(line, width).map(r => r.chordText ? `${r.chordText}\n${r.lyric}` : r.lyric).join("\n");
 }
 export function renderNote(note: Note, symbols = defaultSymbols) {
   const fret = String(note.fret);
@@ -58,12 +79,13 @@ export function renderNote(note: Note, symbols = defaultSymbols) {
   ].includes(note.technique)
     ? (note.target ?? "")
     : "";
-  return `${fret}${symbols[note.technique]}${destination}`;
+  return `${fret}${symbols[note.technique]}${destination}` +
+    (note.continuation ?? []).map((step) => `${symbols[step.technique]}${step.target}`).join("");
 }
 export function renderTab(
   tab: Tab,
   instrument: Instrument,
-  width = 80,
+  width = defaultLineWidth,
   symbols = defaultSymbols,
 ): string {
   const labels = instrument.courses.map((c) => c.label);
@@ -82,16 +104,16 @@ export function renderTab(
       const n = event.notes.find((n) => n.course === course);
       return n ? renderNote(n, symbols) : "";
     });
-    const size = Math.max(1, ...cells.map((c) => chars(c).length)) + event.gap;
-    if (
-      (event.breakBefore || prefix + rows[0].length + size + 1 > width) &&
-      used
-    )
-      flush();
-    rows = rows.map(
-      (row, i) => row + cells[i] + "-".repeat(size - chars(cells[i]).length),
-    );
-    used = true;
+    const cellWidth = Math.max(1, ...cells.map((c) => chars(c).length));
+    const capacity = Math.max(1, width - prefix - 3 - event.gap);
+    for (let start = 0; start < cellWidth; start += capacity) {
+      const chunk = cells.map(cell => chars(cell).slice(start, start + capacity).join(""));
+      const size = Math.min(cellWidth - start, capacity) + event.gap;
+      if (((event.breakBefore && start === 0) || start > 0 || prefix + rows[0].length + size + 1 > width) && used)
+        flush();
+      rows = rows.map((row, i) => row + chunk[i] + "-".repeat(size - chars(chunk[i]).length));
+      used = true;
+    }
   }
   if (used || !groups.length) groups.push(rows);
   return groups
@@ -135,7 +157,7 @@ export function renderSong(song: Song) {
     .join("\n\n");
 }
 export function renderBlock(block: Block, song: Song): string {
-  if (block.kind === "lyrics") return renderLyric(block);
+  if (block.kind === "lyrics") return renderLyric(block, song.lineWidth);
   if (block.kind === "tab")
     return renderTab(
       block,
@@ -143,7 +165,7 @@ export function renderBlock(block: Block, song: Song): string {
       song.lineWidth,
       song.symbols,
     );
-  return [renderBlock(block.tab, song), renderLyric(block.lyrics)]
+  return [renderBlock(block.tab, song), renderLyric(block.lyrics, song.lineWidth)]
     .filter((text) => text.trim())
     .join("\n\n");
 }

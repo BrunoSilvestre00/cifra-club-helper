@@ -99,7 +99,7 @@ async function normalize(db: IDBDatabase) {
     "readwrite",
     async (tx) => {
       const settings = tx.objectStore("settings");
-      if (await request(settings.get("normalized-v3"))) return;
+      if (await request(settings.get("normalized-v4"))) return;
       const projects = tx.objectStore("projects"),
         artists = tx.objectStore("artists");
       const raw = await request<unknown[]>(projects.getAll());
@@ -143,6 +143,7 @@ async function normalize(db: IDBDatabase) {
         }
         const normalized: Song = {
           ...song,
+          lineWidth: song.lineWidth === 80 ? 42 : song.lineWidth,
           artist: person?.name ?? "",
           artistId: person?.id,
           artistSlug: person?.slug ?? "sem-artista",
@@ -158,7 +159,7 @@ async function normalize(db: IDBDatabase) {
           projects.put({ ...normalized, libraryKey: libraryKey(normalized) }),
         );
       }
-      await request(settings.put({ key: "normalized-v3", value: true }));
+      await request(settings.put({ key: "normalized-v4", value: true }));
       await request(settings.put({ key: "invalid-legacy", value: invalid }));
     },
   );

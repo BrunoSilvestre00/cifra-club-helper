@@ -6,6 +6,7 @@ import {
   Trash2,
   Pause,
   CornerDownLeft,
+  Undo2,
 } from "lucide-react";
 import {
   uid,
@@ -20,6 +21,8 @@ import {
   techniqueTools,
   toolForTechnique,
   techniqueBetween,
+  noteTransitions,
+  withTransitions,
   selectedEvent,
   eventAfterRemoval,
   notesFromPositions,
@@ -81,10 +84,12 @@ export default function TabEditor({ tab }: { tab: Tab }) {
       )
         return;
       Object.assign(n, patch);
-      if (targeted(n.technique) && n.target !== undefined) {
-        n.technique = techniqueBetween(toolForTechnique(n.technique), n.fret, n.target);
-        if (n.technique === "none") delete n.target;
-      }
+      const corrected = targeted(n.technique)
+        ? withTransitions(n, noteTransitions(n))
+        : { ...n, target: undefined, continuation: undefined };
+      delete n.target;
+      delete n.continuation;
+      Object.assign(n, corrected);
     });
   };
   const move = (direction: number) => {
@@ -148,7 +153,7 @@ export default function TabEditor({ tab }: { tab: Tab }) {
       </div>
       <p className="technique-help" aria-live="polite">
         {["slide", "legato", "bend"].includes(technique)
-          ? "Clique no destino de cada corda selecionada. Sem posição inicial? O primeiro clique define o início; o próximo, o destino."
+          ? "Clique nas próximas casas de cada corda para encadear as técnicas, por exemplo 7 → 8 → 7. Sem posição inicial? O primeiro clique define o início."
           : "Selecione as posições iniciais. Para ligar casas, escolha Slide ou Hammer-on / Pull-off e clique no destino de cada corda."}
         {" "}Só Adicionar ou Enter confirma as notas.
       </p>
@@ -181,7 +186,7 @@ export default function TabEditor({ tab }: { tab: Tab }) {
                   (p) => p.course === c && p.fret === fret,
                 );
                 const destination = positions.some(
-                  (p) => p.course === c && p.target === fret,
+                  (p) => p.course === c && noteTransitions(p).some(step => step.target === fret),
                 );
                 return (
                   <button
@@ -242,6 +247,19 @@ export default function TabEditor({ tab }: { tab: Tab }) {
               .join("  +  ") ||
               "Uma posição por corda. Clique novamente para desmarcar."}
           </span>
+          {positions.filter(p => noteTransitions(p).length).map(p => (
+            <button
+              key={p.course}
+              className="text-button"
+              title={`Desfazer última ligação da ${p.course + 1}ª corda`}
+              onClick={() => setDraft(current => current.map(item => item.course === p.course
+                ? withTransitions(item, noteTransitions(item).slice(0, -1))
+                : item))}
+            >
+              <Undo2 size={13} />
+              Desfazer última ligação · {p.course + 1}ª corda
+            </button>
+          ))}
         </div>
         <button
           className="text-button"
@@ -531,6 +549,33 @@ export default function TabEditor({ tab }: { tab: Tab }) {
                       }}
                     />
                   </label>
+                )}
+                {note.continuation?.map((step, index) => (
+                  <label key={index}>
+                    Ligação {index + 2} · {step.technique === "hammer" ? "Hammer-on" : step.technique === "pull" ? "Pull-off" : step.technique.startsWith("slide") ? "Slide" : "Bend"}
+                    <input
+                      aria-label={`Destino da ligação ${index + 2}`}
+                      type="number"
+                      min={0}
+                      max={36}
+                      value={step.target}
+                      onChange={e => {
+                        const target = Number(e.target.value);
+                        if (!Number.isInteger(target) || target < 0 || target > 36) return;
+                        const steps = noteTransitions(note).map((value, i) => i === index + 1 ? { ...value, target } : value);
+                        const next = withTransitions(note, steps);
+                        changeNote({ technique: next.technique, target: next.target, continuation: next.continuation });
+                      }}
+                    />
+                  </label>
+                ))}
+                {!!note.continuation?.length && (
+                  <button className="small-button" onClick={() => {
+                    const next = withTransitions(note, noteTransitions(note).slice(0, -1));
+                    changeNote({ technique: next.technique, target: next.target, continuation: next.continuation });
+                  }}>
+                    <Undo2 size={13} /> Remover última ligação
+                  </button>
                 )}
                 <button
                   className="small-button danger"

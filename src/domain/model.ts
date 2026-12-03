@@ -100,6 +100,12 @@ export const lyricSchema = z
     (l) => l.chords.every((c) => c.offset <= Array.from(l.text).length),
     "Acorde fora da letra",
   );
+export const transitionSchema = z.object({
+  technique: z.enum(["hammer", "pull", "slideUp", "slideDown", "bend"]),
+  target: z.number().int().min(0).max(36),
+});
+export type NoteTransition = z.infer<typeof transitionSchema>;
+export const defaultLineWidth = 42;
 export const noteSchema = z
   .object({
     id,
@@ -107,6 +113,7 @@ export const noteSchema = z
     fret: z.number().int().min(0).max(36),
     technique: z.enum(techniques),
     target: z.number().int().min(0).max(36).optional(),
+    continuation: z.array(transitionSchema).max(31).optional(),
   })
   .superRefine((n, ctx) => {
     if (
@@ -119,6 +126,8 @@ export const noteSchema = z
         code: "custom",
         message: "Técnica exige casa de destino",
       });
+    if (n.continuation?.length && !["hammer", "pull", "slideUp", "slideDown", "bend"].includes(n.technique))
+      ctx.addIssue({ code: "custom", message: "Sequência exige uma técnica com destino inicial" });
   });
 export const eventSchema = z
   .object({
@@ -313,7 +322,7 @@ export const newSong = (): Song => ({
   instrument: structuredClone(presets.guitar),
   sections: [{ id: uid(), name: "Verso 1", blocks: [newLyric()] }],
   symbols: { ...defaultSymbols },
-  lineWidth: 80,
+  lineWidth: defaultLineWidth,
   updatedAt: new Date().toISOString(),
   modified_at: new Date().toISOString(),
   createdAt: new Date().toISOString(),

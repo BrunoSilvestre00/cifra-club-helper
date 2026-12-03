@@ -1,7 +1,7 @@
-import { uid, type Note, type TabEvent, type Technique } from "./model";
+import { uid, type Note, type TabEvent, type Technique, type NoteTransition } from "./model";
 export type FretPosition = Pick<Note, "course" | "fret">;
 export type DraftPosition = FretPosition &
-  Partial<Pick<Note, "technique" | "target">>;
+  Partial<Pick<Note, "technique" | "target" | "continuation">>;
 export const techniqueTools = {
   none: "Sem técnica",
   slide: "Slide",
@@ -28,6 +28,29 @@ export function techniqueBetween(
   }
   return tool;
 }
+export function noteTransitions(note: DraftPosition): NoteTransition[] {
+  if (note.target === undefined || !["hammer", "pull", "slideUp", "slideDown", "bend"].includes(note.technique ?? "none")) return [];
+  return [{ technique: note.technique as NoteTransition["technique"], target: note.target }, ...(note.continuation ?? [])];
+}
+export function withTransitions<T extends DraftPosition>(note: T, steps: NoteTransition[]): T {
+  let fret = note.fret;
+  const normalized: NoteTransition[] = [];
+  for (const step of steps.slice(0, 32)) {
+    if (step.target === fret) continue;
+    normalized.push({
+      technique: techniqueBetween(toolForTechnique(step.technique), fret, step.target) as NoteTransition["technique"],
+      target: step.target,
+    });
+    fret = step.target;
+  }
+  const { target: _target, continuation: _continuation, ...base } = note;
+  return {
+    ...base,
+    technique: normalized[0]?.technique ?? "none",
+    ...(normalized.length ? { target: normalized[0].target } : {}),
+    ...(normalized.length > 1 ? { continuation: normalized.slice(1) } : {}),
+  } as T;
+}
 // Each course keeps its own starting position, destination and technique until commit.
 export function selectFret(
   positions: DraftPosition[],
@@ -39,16 +62,14 @@ export function selectFret(
   const needsTarget = ["slide", "legato", "bend"].includes(tool);
   let next: DraftPosition | undefined;
   if (needsTarget && current) {
-    const clear = current.fret === position.fret ||
-      (current.target === position.fret &&
-        toolForTechnique(current.technique ?? "none") === tool);
-    next = clear
-      ? { course: current.course, fret: current.fret, technique: "none" }
-      : {
-          ...current,
+    const steps = noteTransitions(current);
+    const from = steps.at(-1)?.target ?? current.fret;
+    next = position.fret === from || steps.length >= 32
+      ? current
+      : withTransitions(current, [...steps, {
           target: position.fret,
-          technique: techniqueBetween(tool, current.fret, position.fret),
-        };
+          technique: techniqueBetween(tool, from, position.fret) as NoteTransition["technique"],
+        }]);
   } else if (
     current?.fret !== position.fret ||
     (current.technique ?? "none") !== tool
