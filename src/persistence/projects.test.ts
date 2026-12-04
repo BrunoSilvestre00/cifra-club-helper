@@ -232,8 +232,10 @@ it("migra IndexedDB antigo preservando os projetos e distinguindo slugs duplicad
   expect(songs.some((s) => s.id === old.id)).toBe(true);
 });
 
-it("atualiza a largura padrão antiga para 42 sem alterar larguras personalizadas ou datas", async () => {
+it("atualiza as larguras padrão antigas para 57 sem alterar outras larguras ou datas", async () => {
   const old = await saveProject({ ...newSong(), title: "Padrão antigo", lineWidth: 80 });
+  const previous = await saveProject({ ...newSong(), title: "Padrão de 42", lineWidth: 42 });
+  const previous47 = await saveProject({ ...newSong(), title: "Padrão de 47", lineWidth: 47 });
   const custom = await saveProject({ ...newSong(), title: "Personalizada", lineWidth: 60 });
   await closeDatabase();
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -243,14 +245,16 @@ it("atualiza a largura padrão antiga para 42 sem alterar larguras personalizada
   });
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction("settings", "readwrite");
-    tx.objectStore("settings").delete("normalized-v4");
-    tx.objectStore("settings").put({ key: "normalized-v3", value: true });
+    tx.objectStore("settings").delete("normalized-v5");
+    tx.objectStore("settings").put({ key: "normalized-v4", value: true });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
   db.close();
   const songs = await listProjects();
-  expect(songs.find(s => s.id === old.id)?.lineWidth).toBe(42);
+  expect(songs.find(s => s.id === old.id)?.lineWidth).toBe(57);
+  expect(songs.find(s => s.id === previous.id)?.lineWidth).toBe(57);
+  expect(songs.find(s => s.id === previous47.id)?.lineWidth).toBe(57);
   expect(songs.find(s => s.id === old.id)?.modified_at).toBe(old.modified_at);
   expect(songs.find(s => s.id === custom.id)?.lineWidth).toBe(60);
 });

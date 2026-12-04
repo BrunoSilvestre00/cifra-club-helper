@@ -132,7 +132,7 @@ export default function Settings({
       </p>
       <div className="settings-divider" />
       <label className="field">
-        Largura máxima da cifra (40–160 caracteres; padrão 42)
+        Largura máxima da cifra (40–160 caracteres; padrão 57)
         <input
           type="number"
           min={40}

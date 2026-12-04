@@ -105,7 +105,7 @@ export const transitionSchema = z.object({
   target: z.number().int().min(0).max(36),
 });
 export type NoteTransition = z.infer<typeof transitionSchema>;
-export const defaultLineWidth = 42;
+export const defaultLineWidth = 57;
 export const noteSchema = z
   .object({
     id,
