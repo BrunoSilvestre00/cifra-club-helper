@@ -8,15 +8,30 @@ const chordName = /^[A-G](?:#|b)?(?:(?:maj|min|dim|aug|sus|add|omit|no|m|M)|[0-9
 const isChord = (value: string) => value.length <= 24 && chordName.test(value);
 type PastedChord = { name: string; column: number };
 
-function chordRow(text: string): PastedChord[] | null {
-  const tokens = [...text.matchAll(/\S+/gu)];
+function cleanCopiedRow(text: string) {
+  const source = chars(text), output: string[] = [], columns: number[] = [];
+  for (const [i, char] of source.entries()) {
+    columns[i] = output.length;
+    // Copy artifacts have no visual column. Keep ZWJ/ZWNJ, which may belong to real text or emoji.
+    if (/[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/.test(char)) continue;
+    output.push(/[\u00a0\u202f]/.test(char) ? " " : char);
+  }
+  columns[source.length] = output.length;
+  return { text: output.join(""), columns };
+}
+
+function chordRow(text: string) {
+  const prefix = /^\s*(\[[^\]]+\])\s*/.exec(text);
+  const heading = prefix && !isChord(prefix[1].slice(1, -1)) ? prefix[1] : null;
+  const body = heading ? text.slice(prefix![0].length) : text;
+  const tokens = [...body.matchAll(/\S+/gu)];
   if (!tokens.length || tokens.some(([token]) => !isChord(token) && !/^[|:%]+$/.test(token)))
     return null;
   const chords = tokens.filter(([token]) => isChord(token)).map((match) => ({
     name: match[0],
-    column: caretOffset(text, match.index),
+    column: caretOffset(body, match.index),
   }));
-  return chords.length ? chords : null;
+  return chords.length ? { chords, heading, bodyStart: heading ? chars(prefix![0]).length : 0 } : null;
 }
 
 function inlineChords(text: string) {
@@ -43,34 +58,44 @@ function inlineChords(text: string) {
 export function convertPastedLyric(line: Lyric): { lyric: Lyric; converted: number } {
   let sourceBase = 0;
   const source = line.text.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").normalize("NFC").split("\n").map((text) => {
-    const row = { text, base: sourceBase };
+    const row = { ...cleanCopiedRow(text), base: sourceBase };
     sourceBase += chars(text).length + 1;
     return row;
   });
   const output: string[] = [], imported: Lyric["chords"] = [];
   const offsets: number[] = [];
   let outputBase = 0;
-  const emit = (row: typeof source[number] | null, above: PastedChord[], chordSource?: typeof source[number]) => {
+  const emit = (row: typeof source[number] | null, above: PastedChord[], chordSource?: typeof source[number], sourceShift = 0) => {
     if (output.length) outputBase++;
     const parsed = inlineChords(row?.text ?? "");
     const chords = [...above, ...parsed.chords];
     const length = Math.max(chars(parsed.text).length, ...chords.map((c) => c.column));
     const text = parsed.text + " ".repeat(length - chars(parsed.text).length);
     if (row) {
-      parsed.columns.forEach((column, i) => { offsets[row.base + i] = outputBase + column; });
+      row.columns.forEach((column, i) => {
+        offsets[row.base + i] = outputBase + (parsed.columns[column] ?? chars(parsed.text).length);
+      });
     }
     if (chordSource) {
-      for (let i = 0; i <= chars(chordSource.text).length; i++)
-        offsets[chordSource.base + i] = outputBase + Math.min(i, length);
+      chordSource.columns.forEach((column, i) => {
+        if (column >= sourceShift)
+          offsets[chordSource.base + i] = outputBase + Math.min(column - sourceShift, length);
+      });
     }
     imported.push(...chords.map((c) => ({ id: uid(), name: c.name, offset: outputBase + c.column })));
     output.push(text);
     outputBase += length;
   };
   for (let i = 0; i < source.length; i++) {
-    const row = source[i], above = chordRow(row.text);
-    if (!above) {
+    const row = source[i], progression = chordRow(row.text);
+    if (!progression) {
       emit(row, []);
+      continue;
+    }
+    const { chords: above, heading, bodyStart } = progression;
+    if (heading) {
+      emit({ ...row, text: heading }, []);
+      emit(null, above, row, bodyStart);
       continue;
     }
     const next = source[i + 1];
